@@ -31,6 +31,13 @@
       "expect": { "must_include": [["Oct 2026", "October 2026"], ["Foundations"]] }
     },
     {
+      "id": "fact-claude-architect-cert",
+      "category": "factual",
+      "question": "What is the Claude Certified Architect certification and when does it expire?",
+      "evidence": ["Claude Certified Architect: Professional", "Expires Oct 2027"],
+      "expect": { "must_include": [["Architect"], ["Oct 2027", "October 2027"]] }
+    },
+    {
       "id": "fact-previous-employers",
       "category": "factual",
       "question": "What did they do before Accenture?",

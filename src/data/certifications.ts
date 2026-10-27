@@ -2,6 +2,13 @@ import { Certification } from '@/types';
 
 export const certifications: Certification[] = [
   {
+    name: 'Claude Certified Architect: Professional',
+    issuer: 'Anthropic',
+    logo: '/logos/claude-certified-architect-professional.png',
+    date: 'Issued Oct 2026 · Expires Oct 2027',
+    link: 'https://www.credly.com/badges/b61fd6fe-4bb2-4415-b8e7-72c624a331fe/public_url',
+  },
+  {
     name: 'Claude Certified Associate: Foundations',
     issuer: 'Anthropic',
     logo: '/logos/claude-certified-associate-foundations.png',
