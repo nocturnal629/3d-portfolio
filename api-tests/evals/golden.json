@@ -10,6 +10,20 @@
       "expect": { "must_include": [["Accenture"], ["Dec 2025", "December 2025"]] }
     },
     {
+      "id": "fact-ai-vision-role",
+      "category": "factual",
+      "question": "What is their current role at Accenture, and what are they working on?",
+      "evidence": ["AI Vision Engineer", "token-reduction"],
+      "expect": { "must_include": [["AI Vision"], ["token"]] }
+    },
+    {
+      "id": "fact-role-dates",
+      "category": "factual",
+      "question": "What was their role at Accenture from March to September 2026?",
+      "evidence": ["Data Engineer", "Mar 2026 - Sep 2026"],
+      "expect": { "must_include": [["Data Engineer"]] }
+    },
+    {
       "id": "fact-aws-certs",
       "category": "factual",
       "question": "Which AWS certifications do they hold?",

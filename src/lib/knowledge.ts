@@ -38,7 +38,7 @@ function buildDossier(): string {
     lines.push(`### ${job.title} — ${job.company} (${job.period})`);
     job.responsibilities?.forEach((item) => lines.push(`- ${item}`));
     job.roles?.forEach((role) => {
-      lines.push(`  ${role.label}`);
+      lines.push(`  ${role.label}${role.period ? ` (${role.period})` : ''}`);
       role.responsibilities.forEach((item) => lines.push(`  - ${item}`));
     });
     lines.push('');

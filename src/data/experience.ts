@@ -9,6 +9,7 @@ export const experiences: Experience[] = [
     roles: [
       {
         label: "[Backend & DevOps Engineer]",
+        period: "Jan 2026 - Feb 2026",
         responsibilities: [
           "Architected and designed AWS infrastructure for AI-assisted content moderation platform using ECS, ECR, S3, DynamoDB, VPC, ALB, CloudWatch, Secrets Manager, CloudFront, and configured IAM roles, permissions, and team development environments via AWS CodeCommit",
           "Developed FastAPI backend services and scalable database schemas for content upload and review workflows, and deployed both backend and frontend applications to ECS with comprehensive testing of deployments"
@@ -16,12 +17,20 @@ export const experiences: Experience[] = [
       },
       {
         label: "[Data Engineer]",
+        period: "Mar 2026 - Sep 2026",
         responsibilities: [
           "Developed a Python-Selenium web scraper to automate FAQ content extraction from E& B2B Portal across multiple support categories.",
           "Architected multi-step Agentic AI workflows on the amAIz and led KT sessions for fellow developers on how to utilize the amAIz for building and scaling agents.",
           "Defined and maintained data mappings across API schemas and technical documentation, supporting sprint planning.",
           "Coordinated and tracked System Integration Testing (SIT) across multiple backend systems, documenting blockers, escalating integration issues, and monitoring end-to-end API response coverage across testing layers.",
           "Diagnosed and resolved production and UAT defects in AI agent workflows, improving response accuracy, escalation handling, and system reliability"
+        ]
+      },
+      {
+        label: "[AI Vision Engineer]",
+        period: "Oct 2026 - Present",
+        responsibilities: [
+          "Conducted in-depth research and codebase analysis to identify token-reduction opportunities within existing AI workflows, delivering comprehensive technical documentation to drive cost optimization."
         ]
       }
     ]

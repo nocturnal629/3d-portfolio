@@ -43,7 +43,10 @@ export default function Experience() {
 
             {job.roles?.map((role) => (
               <div key={role.label} className="mt-4">
-                <p className="hud-label text-plasma">{role.label.replace(/^\[|\]$/g, '')}</p>
+                <p className="hud-label text-plasma">
+                  {role.label.replace(/^\[|\]$/g, '')}
+                  {role.period && <span className="ml-2 text-slate-500">{role.period}</span>}
+                </p>
                 <ul className="mt-1.5 space-y-1.5">
                   {role.responsibilities.map((item) => (
                     <Bullet key={item}>{item}</Bullet>
