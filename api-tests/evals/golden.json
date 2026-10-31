@@ -17,6 +17,13 @@
       "expect": { "must_include": [["AI Vision"], ["token"]] }
     },
     {
+      "id": "fact-accenture-title",
+      "category": "factual",
+      "question": "What is their official job title at Accenture?",
+      "evidence": ["Full Stack LLM Developer Sr Analyst"],
+      "expect": { "must_include": [["Full Stack LLM Developer"], ["Sr Analyst", "Sr. Analyst", "Senior Analyst"]] }
+    },
+    {
       "id": "fact-role-dates",
       "category": "factual",
       "question": "What was their role at Accenture from March to September 2026?",

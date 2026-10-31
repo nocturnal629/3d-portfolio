@@ -2,7 +2,7 @@ import { Experience } from '@/types';
 
 export const experiences: Experience[] = [
   {
-    title: "Full Stack LLM Developer",
+    title: "Full Stack LLM Developer Sr Analyst",
     company: "Accenture",
     period: "Dec 2025 - Present",
     logo: "/logos/accenture.png",
