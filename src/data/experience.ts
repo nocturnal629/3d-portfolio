@@ -30,7 +30,9 @@ export const experiences: Experience[] = [
         label: "[AI Vision Engineer]",
         period: "Oct 2026 - Present",
         responsibilities: [
-          "Conducted in-depth research and codebase analysis to identify token-reduction opportunities within existing AI workflows, delivering comprehensive technical documentation to drive cost optimization."
+          "Conducted in-depth research and codebase analysis to identify token-reduction opportunities within existing AI workflows, delivering comprehensive technical documentation to drive cost optimization.",
+          "Developed and versioned standardized evaluation datasets and annotation standards to establish reproducible model accuracy benchmarks.",
+          "Developed an automated test harness to evaluate API gateway performance under peak load, documenting operational limits, caching behavior, and failure modes."
         ]
       }
     ]

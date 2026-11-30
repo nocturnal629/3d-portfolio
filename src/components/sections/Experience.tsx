@@ -44,7 +44,7 @@ export default function Experience() {
             {job.roles?.map((role) => (
               <div key={role.label} className="mt-4">
                 <p className="hud-label text-plasma">
-                  {role.label.replace(/^\[|\]$/g, '')}
+                  {displayRoleLabel(role.label)}
                   {role.period && <span className="ml-2 text-slate-500">{role.period}</span>}
                 </p>
                 <ul className="mt-1.5 space-y-1.5">
@@ -59,6 +59,13 @@ export default function Experience() {
       </ol>
     </SectionShell>
   );
+}
+
+/** Older labels are wrapped as `[Role]`. A label that only ends in a
+ *  bracket, such as `Product IQ [AI Vision Engineer 2]`, keeps it. */
+function displayRoleLabel(label: string): string {
+  const wrapped = label.match(/^\[(.+)\]$/);
+  return wrapped ? wrapped[1] : label;
 }
 
 function Bullet({ children }: { children: React.ReactNode }) {
