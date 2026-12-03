@@ -13,6 +13,7 @@ export const certifications: Certification[] = [
     issuer: 'Anthropic',
     logo: '/logos/claude-certified-associate-foundations.png',
     date: 'Issued Oct 2026 · Expires Oct 2027',
+    link: 'https://www.credly.com/badges/944f1f40-8655-4785-9e30-b27c09e9d26a/public_url',
   },
   {
     name: 'AWS Certified Cloud Practitioner',
