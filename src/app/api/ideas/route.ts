@@ -15,14 +15,6 @@ const PER_IP_LIMIT = 6;
 const PER_IP_WINDOW_MS = 60_000;
 
 export async function POST(request: Request) {
-  const limit = await rateLimit(`ideas:${clientIp(request)}`, PER_IP_LIMIT, PER_IP_WINDOW_MS);
-  if (!limit.allowed) {
-    return NextResponse.json(
-      { error: 'Too many submissions. Please try again in a moment.' },
-      { status: 429, headers: { 'Retry-After': String(limit.retryAfter) } }
-    );
-  }
-
   let body: unknown;
 
   try {
@@ -60,6 +52,16 @@ export async function POST(request: Request) {
     return NextResponse.json(
       { error: `Name must be under ${MAX_NAME_LENGTH} characters.` },
       { status: 400 }
+    );
+  }
+
+  // Checked after validation & honeypot so invalid payloads don't consume the
+  // visitor's submission budget (matching /api/chat).
+  const limit = await rateLimit(`ideas:${clientIp(request)}`, PER_IP_LIMIT, PER_IP_WINDOW_MS);
+  if (!limit.allowed) {
+    return NextResponse.json(
+      { error: 'Too many submissions. Please try again in a moment.' },
+      { status: 429, headers: { 'Retry-After': String(limit.retryAfter) } }
     );
   }
 
