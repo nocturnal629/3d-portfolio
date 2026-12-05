@@ -14,6 +14,8 @@ import { useCosmos } from '@/lib/store';
 interface CosmosSceneProps {
   /** Scales down star count and disables post-processing on weaker devices. */
   quality: 'high' | 'low';
+  /** Called if the browser drops the WebGL context so the backdrop can fall back. */
+  onContextLost?: () => void;
 }
 
 /** Upper bound on the resolution the scene is ever rendered at. The scene is
@@ -77,9 +79,10 @@ function AdaptiveQuality({
   );
 }
 
-export default function CosmosScene({ quality }: CosmosSceneProps) {
+export default function CosmosScene({ quality, onContextLost }: CosmosSceneProps) {
   const pointer = useRef({ x: 0, y: 0 });
   const setSceneReady = useCosmos((state) => state.setSceneReady);
+  const cleanupContextRef = useRef<(() => void) | null>(null);
 
   // Off until the GPU has earned it. Measured on a desktop that classes as
   // `high`: 15fps with this stack on, 55fps with it off, on a scene that is
@@ -120,7 +123,13 @@ export default function CosmosScene({ quality }: CosmosSceneProps) {
     return () => window.removeEventListener('pointermove', onMove);
   }, []);
 
-  useEffect(() => () => setSceneReady(false), [setSceneReady]);
+  useEffect(() => {
+    return () => {
+      cleanupContextRef.current?.();
+      cleanupContextRef.current = null;
+      setSceneReady(false);
+    };
+  }, [setSceneReady]);
 
   const [star, ...planets] = sections;
 
@@ -136,7 +145,19 @@ export default function CosmosScene({ quality }: CosmosSceneProps) {
       // bandwidth on the devices that get there.
       gl={{ antialias: false, powerPreference: 'high-performance' }}
       camera={{ position: [0, 4, 24], fov: 52, near: 0.1, far: 500 }}
-      onCreated={() => setSceneReady(true)}
+      onCreated={({ gl }) => {
+        const canvas = gl.domElement;
+        const handleLost = (event: Event) => {
+          event.preventDefault();
+          setSceneReady(false);
+          onContextLost?.();
+        };
+        canvas.addEventListener('webglcontextlost', handleLost, false);
+        cleanupContextRef.current = () => {
+          canvas.removeEventListener('webglcontextlost', handleLost, false);
+        };
+        setSceneReady(true);
+      }}
     >
       <color attach="background" args={['#04060f']} />
       <fog attach="fog" args={['#04060f', 60, 220]} />

@@ -3,7 +3,7 @@ import { NextResponse, type NextFetchEvent, type NextRequest } from 'next/server
 
 // Paths that get a fake dotenv file instead of a 404 — these are what
 // credential-scraping bots are actually hoping to find.
-const ENV_DECOY_PATH_LIST: string[] = [
+export const ENV_DECOY_PATH_LIST: string[] = [
   '/.env',
   '/.env.local',
   '/.env.production',
@@ -21,7 +21,7 @@ const ENV_DECOY_PATHS = new Set(ENV_DECOY_PATH_LIST);
 // This list doubles as the proxy `matcher` below (Next.js requires
 // that array to be a static literal it can analyze at build time, so the
 // two must stay in this file rather than a shared data module).
-const RECON_PROBE_PATHS: string[] = [
+export const RECON_PROBE_PATHS: string[] = [
   // Config / secrets files bots try after .env
   '/config.json.bak',
   '/config.php',

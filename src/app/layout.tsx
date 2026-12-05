@@ -37,7 +37,6 @@ export const metadata: Metadata = {
     siteName: profile.name,
     type: 'website',
     locale: 'en_US',
-    images: [{ url: '/favicon.png', width: 1200, height: 630, alt: title, type: 'image/png' }],
   },
   twitter: { card: 'summary_large_image', title, description },
   // A little something for the view-source crawler: one of the arcade Hangar's

@@ -125,6 +125,8 @@ export default function SpaceInvaders() {
   // so a fresh game can post again; a run's score can only be submitted once.
   const [submitName, setSubmitName] = useState('');
   const [submitState, setSubmitState] = useState<'idle' | 'sending' | 'done' | 'error'>('idle');
+  const [submitError, setSubmitError] = useState<string | null>(null);
+  const runTokenRef = useRef<string | null>(null);
 
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const arenaRef = useRef<HTMLDivElement>(null);
@@ -132,9 +134,29 @@ export default function SpaceInvaders() {
   // Held input, shared between the key listeners and the RAF loop.
   const keys = useRef({ left: false, right: false, fire: false });
 
+  const beginRunSession = useCallback(() => {
+    runTokenRef.current = null;
+    fetch('/api/leaderboard/session', { method: 'POST' })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data: { token?: string } | null) => {
+        if (typeof data?.token === 'string') {
+          runTokenRef.current = data.token;
+        }
+      })
+      .catch(() => {
+        // Offline / blocked: game still plays locally; submit will report error.
+      });
+  }, []);
+
+  useEffect(() => {
+    if (gameActive) beginRunSession();
+  }, [gameActive, beginRunSession]);
+
   const exit = useCallback(() => {
     useGame.getState().resetGame();
+    runTokenRef.current = null;
     setSubmitState('idle');
+    setSubmitError(null);
     setGameActive(false);
   }, [setGameActive]);
 
@@ -142,20 +164,29 @@ export default function SpaceInvaders() {
   // screen offers the form again. Used by Play Again below.
   const playAgain = useCallback(() => {
     setSubmitState('idle');
+    setSubmitError(null);
     setSubmitName('');
+    beginRunSession();
     useGame.getState().startGame();
-  }, []);
+  }, [beginRunSession]);
 
   const submitScore = useCallback(async () => {
     if (submitState === 'sending' || submitState === 'done') return;
     setSubmitState('sending');
+    setSubmitError(null);
     try {
       const res = await fetch('/api/leaderboard', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ name: submitName.trim(), score }),
+        body: JSON.stringify({ name: submitName.trim(), score, token: runTokenRef.current }),
       });
-      setSubmitState(res.ok ? 'done' : 'error');
+      if (res.ok) {
+        setSubmitState('done');
+      } else {
+        const data = (await res.json().catch(() => ({}))) as { error?: string };
+        setSubmitError(data.error ?? null);
+        setSubmitState('error');
+      }
     } catch {
       setSubmitState('error');
     }
@@ -715,7 +746,7 @@ export default function SpaceInvaders() {
                           }`}
                         >
                           {submitState === 'error'
-                            ? 'Could not submit. Try again or skip.'
+                            ? (submitError || 'Could not submit. Try again or skip.')
                             : 'Optional — add your run to the leaderboard.'}
                         </p>
                       </form>

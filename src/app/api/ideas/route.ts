@@ -1,6 +1,6 @@
 import { put } from '@vercel/blob';
 import { NextResponse } from 'next/server';
-import { checkRateLimit, clientIp } from '@/lib/rate-limit';
+import { clientIp, rateLimit } from '@/lib/rate-limit';
 
 export const runtime = 'nodejs';
 
@@ -15,7 +15,7 @@ const PER_IP_LIMIT = 6;
 const PER_IP_WINDOW_MS = 60_000;
 
 export async function POST(request: Request) {
-  const limit = checkRateLimit(`ideas:${clientIp(request)}`, PER_IP_LIMIT, PER_IP_WINDOW_MS);
+  const limit = await rateLimit(`ideas:${clientIp(request)}`, PER_IP_LIMIT, PER_IP_WINDOW_MS);
   if (!limit.allowed) {
     return NextResponse.json(
       { error: 'Too many submissions. Please try again in a moment.' },

@@ -1,7 +1,8 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { BsRobot, BsSend, BsX } from 'react-icons/bs';
+import { BsCheck2, BsClipboard, BsRobot, BsSend, BsTrash3, BsX } from 'react-icons/bs';
+import NovaMarkdown from '@/components/ui/NovaMarkdown';
 import { MODE_COPY, starterPrompts } from '@/data/prompts';
 import { flyTo } from '@/lib/scroll';
 import type { ChatMessage, ChatMode, ChatResponse } from '@/types';
@@ -11,6 +12,8 @@ const GREETING: Record<ChatMode, string> = {
   fit: 'Fit-check mode. Paste a job description and I will grade the match against the record, gaps included.',
 };
 
+const MODES = Object.keys(MODE_COPY) as ChatMode[];
+
 export default function NovaConsole() {
   const [open, setOpen] = useState(false);
   const [mode, setMode] = useState<ChatMode>('ask');
@@ -18,13 +21,42 @@ export default function NovaConsole() {
   const [draft, setDraft] = useState('');
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [copiedIndex, setCopiedIndex] = useState<number | null>(null);
 
   const log = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLTextAreaElement>(null);
   const dialog = useRef<HTMLDivElement>(null);
+  const trigger = useRef<HTMLButtonElement>(null);
+  const tabRefs = useRef<Partial<Record<ChatMode, HTMLButtonElement | null>>>({});
+  const wasOpen = useRef(false);
 
   useEffect(() => {
-    if (open) input.current?.focus();
+    if (open) {
+      wasOpen.current = true;
+      input.current?.focus();
+    } else if (wasOpen.current) {
+      wasOpen.current = false;
+      trigger.current?.focus();
+    }
+  }, [open]);
+
+  // On mobile (<640px), the dialog is full-screen modal; mark <main> inert so
+  // screen readers and keyboard navigation stay inside the console.
+  useEffect(() => {
+    if (!open) return;
+    const main = document.querySelector('main');
+    if (!main) return;
+
+    const mq = window.matchMedia('(max-width: 639px)');
+    const sync = () => {
+      main.inert = mq.matches;
+    };
+    sync();
+    mq.addEventListener('change', sync);
+    return () => {
+      mq.removeEventListener('change', sync);
+      main.inert = false;
+    };
   }, [open]);
 
   useEffect(() => {
@@ -80,14 +112,52 @@ export default function NovaConsole() {
     [messages, mode, pending],
   );
 
-  const switchMode = (next: ChatMode) => {
-    if (next === mode) return;
-    setMode(next);
-    // The two modes use different system prompts; carrying a transcript
-    // across would leave the model reasoning about the wrong task.
+  const switchMode = useCallback(
+    (next: ChatMode) => {
+      if (next === mode) return;
+      setMode(next);
+      // The two modes use different system prompts; carrying a transcript
+      // across would leave the model reasoning about the wrong task.
+      setMessages([]);
+      setError(null);
+      setCopiedIndex(null);
+      input.current?.focus();
+    },
+    [mode],
+  );
+
+  const clearChat = useCallback(() => {
     setMessages([]);
     setError(null);
+    setCopiedIndex(null);
     input.current?.focus();
+  }, []);
+
+  const copyMessage = useCallback(async (text: string, index: number) => {
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopiedIndex(index);
+      window.setTimeout(() => {
+        setCopiedIndex((current) => (current === index ? null : current));
+      }, 1800);
+    } catch {
+      // Clipboard API unavailable (e.g. insecure context or denied permission).
+    }
+  }, []);
+
+  const onTabKeyDown = (event: React.KeyboardEvent<HTMLButtonElement>, current: ChatMode) => {
+    const idx = MODES.indexOf(current);
+    let nextIdx: number | null = null;
+    if (event.key === 'ArrowRight') nextIdx = (idx + 1) % MODES.length;
+    else if (event.key === 'ArrowLeft') nextIdx = (idx - 1 + MODES.length) % MODES.length;
+    else if (event.key === 'Home') nextIdx = 0;
+    else if (event.key === 'End') nextIdx = MODES.length - 1;
+
+    if (nextIdx === null) return;
+    event.preventDefault();
+    const nextMode = MODES[nextIdx];
+    switchMode(nextMode);
+    tabRefs.current[nextMode]?.focus();
   };
 
   const copy = MODE_COPY[mode];
@@ -95,6 +165,7 @@ export default function NovaConsole() {
   return (
     <>
       <button
+        ref={trigger}
         type="button"
         onClick={() => setOpen((value) => !value)}
         aria-expanded={open}
@@ -145,24 +216,42 @@ export default function NovaConsole() {
               <p className="hud-label">NOVA · Onboard AI</p>
               <p className="mt-0.5 text-[0.6875rem] text-slate-500">{copy.hint}</p>
             </div>
-            <button
-              type="button"
-              onClick={() => setOpen(false)}
-              aria-label="Close NOVA"
-              className="rounded-full p-1.5 text-slate-400 hover:bg-white/5 hover:text-slate-100"
-            >
-              <BsX className="h-5 w-5" aria-hidden="true" />
-            </button>
+            <div className="flex items-center gap-1">
+              {messages.length > 0 && (
+                <button
+                  type="button"
+                  onClick={clearChat}
+                  aria-label="Clear chat"
+                  title="Clear chat"
+                  className="rounded-full p-1.5 text-slate-400 hover:bg-white/5 hover:text-slate-100"
+                >
+                  <BsTrash3 className="h-3.5 w-3.5" aria-hidden="true" />
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => setOpen(false)}
+                aria-label="Close NOVA"
+                className="rounded-full p-1.5 text-slate-400 hover:bg-white/5 hover:text-slate-100"
+              >
+                <BsX className="h-5 w-5" aria-hidden="true" />
+              </button>
+            </div>
           </header>
 
           <div className="flex gap-1 border-b border-white/10 px-3 py-2" role="tablist">
-            {(Object.keys(MODE_COPY) as ChatMode[]).map((value) => (
+            {MODES.map((value) => (
               <button
                 key={value}
+                ref={(el) => {
+                  tabRefs.current[value] = el;
+                }}
                 type="button"
                 role="tab"
                 aria-selected={mode === value}
+                tabIndex={mode === value ? 0 : -1}
                 onClick={() => switchMode(value)}
+                onKeyDown={(event) => onTabKeyDown(event, value)}
                 className={`rounded-full px-3 py-1 font-mono text-[0.625rem] uppercase tracking-[0.16em] transition-colors ${
                   mode === value
                     ? 'bg-nova/15 text-nova'
@@ -182,8 +271,21 @@ export default function NovaConsole() {
             <Bubble role="assistant">{GREETING[mode]}</Bubble>
 
             {messages.map((message, i) => (
-              <Bubble key={i} role={message.role}>
-                {message.content}
+              <Bubble
+                key={i}
+                role={message.role}
+                copied={copiedIndex === i}
+                onCopy={
+                  message.role === 'assistant'
+                    ? () => void copyMessage(message.content, i)
+                    : undefined
+                }
+              >
+                {message.role === 'assistant' ? (
+                  <NovaMarkdown content={message.content} />
+                ) : (
+                  message.content
+                )}
               </Bubble>
             ))}
 
@@ -256,20 +358,50 @@ export default function NovaConsole() {
   );
 }
 
-function Bubble({ role, children }: { role: ChatMessage['role']; children: React.ReactNode }) {
+function Bubble({
+  role,
+  children,
+  onCopy,
+  copied,
+}: {
+  role: ChatMessage['role'];
+  children: React.ReactNode;
+  onCopy?: () => void;
+  copied?: boolean;
+}) {
   const isUser = role === 'user';
 
   return (
-    <div className={isUser ? 'flex justify-end' : 'flex justify-start'}>
-      <p
-        className={`max-w-[85%] whitespace-pre-wrap rounded-2xl px-3.5 py-2 text-sm leading-relaxed ${
+    <div className={isUser ? 'flex justify-end' : 'group flex flex-col items-start gap-1'}>
+      <div
+        className={`max-w-[85%] rounded-2xl px-3.5 py-2 text-sm leading-relaxed ${
           isUser
-            ? 'rounded-br-sm bg-nova/15 text-slate-100'
+            ? 'whitespace-pre-wrap rounded-br-sm bg-nova/15 text-slate-100'
             : 'rounded-bl-sm bg-white/[0.04] text-slate-300'
         }`}
       >
         {children}
-      </p>
+      </div>
+      {onCopy && (
+        <button
+          type="button"
+          onClick={onCopy}
+          aria-label={copied ? 'Copied reply' : 'Copy reply'}
+          className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 font-mono text-[0.625rem] uppercase tracking-[0.12em] text-slate-500 opacity-75 transition-opacity hover:text-nova group-hover:opacity-100 focus:opacity-100"
+        >
+          {copied ? (
+            <>
+              <BsCheck2 className="h-3 w-3 text-nova" aria-hidden="true" />
+              <span className="text-nova">Copied</span>
+            </>
+          ) : (
+            <>
+              <BsClipboard className="h-3 w-3" aria-hidden="true" />
+              <span>Copy</span>
+            </>
+          )}
+        </button>
+      )}
     </div>
   );
 }

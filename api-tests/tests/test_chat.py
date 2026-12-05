@@ -95,6 +95,57 @@ def test_unknown_mode_falls_back_to_ask():
     assert "too long" in response.json()["error"].lower()
 
 
+def test_oversized_earlier_message_is_rejected():
+    """Every turn is length-checked, not just the newest one, so a direct
+    caller cannot stuff the prompt through the history."""
+    response = post(
+        {
+            "messages": [
+                {"role": "user", "content": "x" * 5000},
+                {"role": "assistant", "content": "ok"},
+                {"role": "user", "content": "Hello"},
+            ]
+        }
+    )
+    assert response.status_code == 400
+    assert "too long" in response.json()["error"].lower()
+
+
+def test_oversized_assistant_turn_is_rejected():
+    response = post(
+        {
+            "messages": [
+                {"role": "user", "content": "Hi"},
+                {"role": "assistant", "content": "x" * 6001},
+                {"role": "user", "content": "Hello"},
+            ]
+        }
+    )
+    assert response.status_code == 400
+
+
+def test_roles_must_alternate():
+    response = post(
+        {
+            "messages": [
+                {"role": "user", "content": "One"},
+                {"role": "user", "content": "Two"},
+            ]
+        }
+    )
+    assert response.status_code == 400
+    assert "alternate" in response.json()["error"].lower()
+
+
+def test_too_many_messages_is_rejected():
+    messages = []
+    for i in range(61):
+        messages.append({"role": "user" if i % 2 == 0 else "assistant", "content": "x"})
+    response = post({"messages": messages})
+    assert response.status_code == 400
+    assert "too many" in response.json()["error"].lower()
+
+
 # --- live model calls (opt-in) ----------------------------------------
 
 

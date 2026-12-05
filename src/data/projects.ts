@@ -9,7 +9,7 @@ export const projects: Project[] = [
     title: "Nyx",
     description: "A local, voice-driven AI desktop companion — an always-on-top, transparent Live2D character that listens, thinks, and talks back in a cloned voice. Speech recognition, the chat model, and voice synthesis all run on-device and stream in real time, with persistent memory and screen-reading for context.",
     tech: ["Python", "PyQt6", "Live2D", "faster-whisper", "Ollama", "Chatterbox-TTS", "CUDA", "SQLite"],
-    image: "/projects/nyx.png"
+    image: "/projects/nyx.webp"
   },
   {
     title: "Image AI",
@@ -67,6 +67,6 @@ export const projects: Project[] = [
     description: "A casual, adventure, and strategy-focused tower defense mobile video game that combines fun gameplay with learning about Philippine Literature, specifically Bugtong (Riddles), Alamat (Legends), Kwentong-bayan (Folktales), and Philippine Mythical Creatures",
     tech: ["C#", "Unity", "ShaderLab", "Mathematica", "HLSL"],
     link: "https://github.com/nocturnal629/Outlanders",
-    image: "/projects/outlanders.png"
+    image: "/projects/outlanders.webp"
   }
 ];

@@ -2,7 +2,15 @@
 
 import { useEffect } from 'react';
 import { sections } from '@/data/sections';
+import { flyTo } from '@/lib/scroll';
 import { useCosmos } from '@/lib/store';
+import type { SectionId } from '@/types';
+
+const SECTION_IDS = new Set<string>(sections.map((section) => section.id));
+
+function isSectionId(value: string): value is SectionId {
+  return SECTION_IDS.has(value);
+}
 
 /** Translates page scroll into the fractional section index the camera rig
  *  flies along. Runs as an effect-only component with no markup.
@@ -12,6 +20,32 @@ import { useCosmos } from '@/lib/store';
  *  viewport on most screens. */
 export default function ScrollDriver() {
   const setProgress = useCosmos((state) => state.setProgress);
+  const activeId = useCosmos((state) => state.activeId);
+
+  // Sync the URL hash with the active section without pushing history entries.
+  useEffect(() => {
+    const targetHash = activeId === 'home' ? '' : `#${activeId}`;
+    if (window.location.hash === targetHash) return;
+    const nextUrl = `${window.location.pathname}${window.location.search}${targetHash}`;
+    window.history.replaceState(null, '', nextUrl);
+  }, [activeId]);
+
+  // Honor deep-link hashes on initial load and when the user edits/navigates hash.
+  useEffect(() => {
+    const navigateToHash = () => {
+      const id = window.location.hash.replace(/^#/, '');
+      if (id && id !== 'home' && isSectionId(id)) {
+        flyTo(id);
+      }
+    };
+
+    const timer = window.setTimeout(navigateToHash, 50);
+    window.addEventListener('hashchange', navigateToHash);
+    return () => {
+      window.clearTimeout(timer);
+      window.removeEventListener('hashchange', navigateToHash);
+    };
+  }, []);
 
   useEffect(() => {
     let anchors: number[] = [];

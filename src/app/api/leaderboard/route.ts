@@ -1,16 +1,19 @@
-import { get, list, put } from '@vercel/blob';
+import { BlobPreconditionFailedError, get, list, put } from '@vercel/blob';
 import { NextResponse } from 'next/server';
-import { checkRateLimit, clientIp } from '@/lib/rate-limit';
+import {
+  MAX_NAME_LENGTH,
+  consumeRunId,
+  isCleanName,
+  validateScorePlausibility,
+  verifyRunToken,
+} from '@/lib/leaderboard-security';
+import { clientIp, rateLimit } from '@/lib/rate-limit';
 
 export const runtime = 'nodejs';
 
-// --- Tunables (documented in the feature report) ---------------------------
-const MAX_NAME_LENGTH = 9; // leaderboard handle, not a form name
-// Convenience ceiling only. There is NO server-side verification of actual
-// gameplay — this just rules out absurd/spoofed values, it is not anti-cheat.
-const MAX_SCORE = 1_000_000;
 const TOP_N = 20;
 const BLOB_PREFIX = 'leaderboard/';
+const TOP_BLOB_PATH = `${BLOB_PREFIX}top.json`;
 
 // Per-IP budget, mirroring ideas/route.ts: a best-effort, per-instance speed
 // bump so one visitor cannot flood the Blob store with submissions.
@@ -18,8 +21,7 @@ const PER_IP_LIMIT = 6;
 const PER_IP_WINDOW_MS = 60_000;
 
 // Short module-level cache so opening the panel (or a quick re-open after a
-// submit) does not re-list and re-fetch every blob on each request. Per-
-// instance and best-effort, like the rate limiter.
+// submit) does not re-fetch top.json on every request.
 const CACHE_TTL_MS = 15_000;
 
 export interface LeaderboardEntry {
@@ -44,51 +46,76 @@ function sortAndTrim(entries: LeaderboardEntry[]): LeaderboardEntry[] {
     .slice(0, TOP_N);
 }
 
-/** Reads every submitted score blob under the prefix and merges them with the
- *  hardcoded baseline. If the token is missing (local dev) or Blob is
- *  unreachable, degrades gracefully to just the baseline rather than throwing —
- *  the leaderboard must never 500 simply because storage is unavailable. */
+function isValidEntry(value: unknown): value is LeaderboardEntry {
+  if (typeof value !== 'object' || value === null) return false;
+  const parsed = value as Partial<LeaderboardEntry>;
+  return (
+    typeof parsed.name === 'string' &&
+    typeof parsed.score === 'number' &&
+    Number.isFinite(parsed.score) &&
+    typeof parsed.createdAt === 'string'
+  );
+}
+
+/** One-time migration helper for legacy per-score blobs under `leaderboard/`. */
+async function readLegacyEntries(token: string): Promise<LeaderboardEntry[]> {
+  const submitted: LeaderboardEntry[] = [];
+  let cursor: string | undefined;
+  do {
+    const result = await list({ prefix: BLOB_PREFIX, token, cursor, limit: 1000 });
+    const fetched = await Promise.all(
+      result.blobs
+        .filter((blob) => blob.pathname !== TOP_BLOB_PATH)
+        .map(async (blob) => {
+          try {
+            const res = await get(blob.pathname, { access: 'private', token });
+            if (!res || res.statusCode !== 200) return null;
+            const parsed = (await new Response(res.stream).json()) as unknown;
+            return isValidEntry(parsed) ? parsed : null;
+          } catch {
+            return null;
+          }
+        }),
+    );
+    for (const entry of fetched) {
+      if (entry) submitted.push(entry);
+    }
+    cursor = result.hasMore ? result.cursor : undefined;
+  } while (cursor);
+  return submitted;
+}
+
+interface TopBoardRead {
+  entries: LeaderboardEntry[];
+  etag?: string;
+}
+
+async function readTopBoard(token: string): Promise<TopBoardRead> {
+  const res = await get(TOP_BLOB_PATH, { access: 'private', token, useCache: false });
+  if (res && res.statusCode === 200) {
+    const parsed = (await new Response(res.stream).json()) as unknown;
+    const rawEntries = Array.isArray(parsed) ? parsed.filter(isValidEntry) : [];
+    return { entries: sortAndTrim([...BASELINE_ENTRIES, ...rawEntries]), etag: res.blob.etag };
+  }
+
+  // Fallback for stores that still only have legacy individual score blobs.
+  const legacy = await readLegacyEntries(token);
+  return { entries: sortAndTrim([...BASELINE_ENTRIES, ...legacy]) };
+}
+
+/** Reads the top-20 board from `leaderboard/top.json` and merges the baseline.
+ *  Degrades gracefully to just the baseline if storage is unavailable. */
 async function readLeaderboard(): Promise<LeaderboardEntry[]> {
   const token = process.env.BLOB_READ_WRITE_TOKEN;
   if (!token) return sortAndTrim(BASELINE_ENTRIES);
 
-  const submitted: LeaderboardEntry[] = [];
   try {
-    let cursor: string | undefined;
-    do {
-      const result = await list({ prefix: BLOB_PREFIX, token, cursor, limit: 1000 });
-      const fetched = await Promise.all(
-        result.blobs.map(async (blob) => {
-          try {
-            // Blobs are written with access: 'private', so they are not
-            // publicly fetchable by URL — read them back through the SDK.
-            const res = await get(blob.pathname, { access: 'private', token });
-            if (!res || res.statusCode !== 200) return null;
-            const parsed = (await new Response(res.stream).json()) as Partial<LeaderboardEntry>;
-            if (
-              typeof parsed?.name === 'string' &&
-              typeof parsed?.score === 'number' &&
-              typeof parsed?.createdAt === 'string'
-            ) {
-              return { name: parsed.name, score: parsed.score, createdAt: parsed.createdAt };
-            }
-          } catch {
-            // A single unreadable/corrupt blob should not sink the whole board.
-          }
-          return null;
-        }),
-      );
-      for (const entry of fetched) {
-        if (entry) submitted.push(entry);
-      }
-      cursor = result.hasMore ? result.cursor : undefined;
-    } while (cursor);
+    const { entries } = await readTopBoard(token);
+    return entries;
   } catch (error) {
-    console.error('Failed to read leaderboard blobs:', error);
-    // Fall through: still return the baseline so the board renders.
+    console.error('Failed to read leaderboard:', error);
+    return sortAndTrim(BASELINE_ENTRIES);
   }
-
-  return sortAndTrim([...BASELINE_ENTRIES, ...submitted]);
 }
 
 export async function GET() {
@@ -103,7 +130,7 @@ export async function GET() {
 }
 
 export async function POST(request: Request) {
-  const limit = checkRateLimit(`leaderboard:${clientIp(request)}`, PER_IP_LIMIT, PER_IP_WINDOW_MS);
+  const limit = await rateLimit(`leaderboard:${clientIp(request)}`, PER_IP_LIMIT, PER_IP_WINDOW_MS);
   if (!limit.allowed) {
     return NextResponse.json(
       { error: 'Too many submissions. Please try again in a moment.' },
@@ -118,7 +145,7 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: 'Invalid request body.' }, { status: 400 });
   }
 
-  const { name, score } = (body ?? {}) as Record<string, unknown>;
+  const { name, score, token: runToken } = (body ?? {}) as Record<string, unknown>;
 
   const trimmedName = typeof name === 'string' ? name.trim() : '';
   if (trimmedName.length > MAX_NAME_LENGTH) {
@@ -127,34 +154,71 @@ export async function POST(request: Request) {
       { status: 400 },
     );
   }
+  if (!isCleanName(trimmedName)) {
+    return NextResponse.json({ error: 'Please choose a different name.' }, { status: 400 });
+  }
 
-  if (
-    typeof score !== 'number' ||
-    !Number.isInteger(score) ||
-    score < 0 ||
-    score > MAX_SCORE
-  ) {
+  const verified = verifyRunToken(runToken);
+  if (!verified.ok) {
+    return NextResponse.json({ error: verified.error }, { status: 403 });
+  }
+
+  const plausible = validateScorePlausibility(score, verified.payload.issuedAt);
+  if (!plausible.ok) {
+    return NextResponse.json({ error: plausible.error }, { status: 400 });
+  }
+
+  const unused = await consumeRunId(verified.payload.runId);
+  if (!unused) {
     return NextResponse.json(
-      { error: 'Score must be a non-negative integer within range.' },
-      { status: 400 },
+      { error: 'This run has already been submitted.' },
+      { status: 409 },
     );
   }
 
   const entry: LeaderboardEntry = {
     name: trimmedName || 'Anonymous',
-    score,
+    score: plausible.score,
     createdAt: new Date().toISOString(),
   };
 
+  const blobToken = process.env.BLOB_READ_WRITE_TOKEN;
+  if (!blobToken) {
+    return NextResponse.json(
+      { error: 'Leaderboard storage is not configured.' },
+      { status: 503 },
+    );
+  }
+
+  let madeBoard = false;
   try {
-    await put(`${BLOB_PREFIX}${Date.now()}-${score}.json`, JSON.stringify(entry, null, 2), {
-      access: 'private',
-      addRandomSuffix: true,
-      contentType: 'application/json',
-      // Force the static read-write token: when a Vercel OIDC token is also
-      // present, the SDK prefers it, which fails outside a real deployment.
-      token: process.env.BLOB_READ_WRITE_TOKEN,
-    });
+    // Optimistic concurrency: retry once if another player updated top.json
+    // between our read and write.
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const { entries, etag } = await readTopBoard(blobToken);
+      const lowest = entries[entries.length - 1]?.score ?? 0;
+      if (entries.length >= TOP_N && entry.score <= lowest) {
+        madeBoard = false;
+        break;
+      }
+
+      const next = sortAndTrim([...entries, entry]);
+      madeBoard = true;
+      try {
+        await put(TOP_BLOB_PATH, JSON.stringify(next, null, 2), {
+          access: 'private',
+          addRandomSuffix: false,
+          allowOverwrite: true,
+          ...(etag ? { ifMatch: etag } : {}),
+          contentType: 'application/json',
+          token: blobToken,
+        });
+        break;
+      } catch (err) {
+        if (err instanceof BlobPreconditionFailedError && attempt === 0) continue;
+        throw err;
+      }
+    }
   } catch (error) {
     console.error('Failed to save leaderboard score:', error);
     return NextResponse.json(
@@ -163,8 +227,9 @@ export async function POST(request: Request) {
     );
   }
 
-  // Invalidate the read cache so the new score shows up on next fetch.
-  cache = null;
+  if (madeBoard) {
+    cache = null;
+  }
 
-  return NextResponse.json({ success: true });
+  return NextResponse.json({ success: true, madeBoard });
 }

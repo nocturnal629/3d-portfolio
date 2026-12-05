@@ -1,6 +1,6 @@
 'use client';
 
-import { useSyncExternalStore } from 'react';
+import { useState, useSyncExternalStore } from 'react';
 import dynamic from 'next/dynamic';
 import { getDeviceSnapshot, getServerDeviceSnapshot, subscribeDevice } from '@/lib/device';
 import { useCosmos } from '@/lib/store';
@@ -21,6 +21,7 @@ export default function CosmosBackdrop() {
     getServerDeviceSnapshot,
   );
   const sceneReady = useCosmos((state) => state.sceneReady);
+  const [contextLost, setContextLost] = useState(false);
 
   return (
     <div className="pointer-events-none fixed inset-0 z-0" aria-hidden="true">
@@ -31,13 +32,13 @@ export default function CosmosBackdrop() {
         <div className="starfield-fallback absolute inset-0" />
       </div>
 
-      {!lowPower && (
+      {!lowPower && !contextLost && (
         <div
           className={`absolute inset-0 transition-opacity duration-1000 ${
             sceneReady ? 'opacity-100' : 'opacity-0'
           }`}
         >
-          <CosmosScene quality={quality} />
+          <CosmosScene quality={quality} onContextLost={() => setContextLost(true)} />
         </div>
       )}
 
